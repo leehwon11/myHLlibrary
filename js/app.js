@@ -675,10 +675,45 @@ async function fetchRidiBook(){
 
 // ── 리디 → 서재로 보내기 (북마크 버튼) ──
 // 리디 책 페이지에서 실행되어, 로그인된 상태로 그 페이지를 다시 읽고 정보를 #ridi= 로 서재에 넘긴다
+// 북마클릿 본문: 리디 책 페이지에서 실행된다. 이 함수만으로 동작해야 하므로 바깥 변수를 쓰지 않는다
+function ridiGrab(A){(async()=>{
+  const id=(location.pathname.match(/\/books\/(\d+)/)||[])[1];
+  if(!/(^|\.)ridibooks\.com$/.test(location.hostname)||!id){alert('리디 책 상세 페이지에서 눌러주세요.');return;}
+  const txt=e=>(e&&e.textContent||'').replace(/\s+/g,' ').trim();
+  // 1) 페이지에 숨어 있는 __NEXT_DATA__ (PC 화면에서 주로 쓰던 방법)
+  const fromNext=doc=>{try{
+    const el=doc.getElementById('__NEXT_DATA__');if(!el)return null;
+    const p=JSON.parse(el.textContent).props.pageProps;
+    if(p.kind==='adultGate'||p.adultBridge)return{gate:1};
+    const r=p.sectionProps.gridQuery.riGrid.grid,g=r.meta.gridPageMeta||{};
+    if(!g.metaTitle)return null;
+    return{t:g.metaTitle,a:g.author||'',i:g.image||'',s:g.description||'',k:g.keywords||[],x:(r.meta.context||{}).isAdultOnly?1:0};
+  }catch(e){return null;}};
+  // 2) 화면에 보이는 내용 (모바일 화면처럼 __NEXT_DATA__가 없을 때)
+  const fromDom=doc=>{
+    const meta=n=>{const m=doc.querySelector('meta[property="'+n+'"],meta[name="'+n+'"]');return m?m.getAttribute('content')||'':'';};
+    let t=meta('og:title')||txt(doc.querySelector('h1'))||'',a='',i=meta('og:image'),s=meta('og:description')||meta('description'),k=[];
+    doc.querySelectorAll('script[type="application/ld+json"]').forEach(sc=>{try{const j=JSON.parse(sc.textContent);(Array.isArray(j)?j:[j]).forEach(o=>{if(!o||!/Book|Product/.test(String(o['@type']||'')))return;t=o.name||t;const au=o.author;a=a||(Array.isArray(au)?au.map(x=>x&&x.name||x).join(', '):(au&&au.name)||(typeof au==='string'?au:''));i=i||(Array.isArray(o.image)?o.image[0]:o.image)||'';s=s||o.description||'';});}catch(e){}});
+    if(!a){const al=doc.querySelector('a[href*="/author/"]');if(al)a=txt(al);}
+    if(!a){const m=txt(doc.body).match(/([^\s>]+(?: [^\s>]+)?) 저자/);if(m)a=m[1];}
+    doc.querySelectorAll('a[href*="/category/"]').forEach(x=>{const v=txt(x);if(v&&v.length<20)k.push(v);});
+    let box=[...doc.querySelectorAll('h1,h2,h3,h4,h5,strong,p,span,div')].find(e=>!e.childElementCount&&txt(e)==='이 작품의 키워드')||null;
+    for(let n=0;n<6&&box&&!/#/.test(txt(box));n++)box=box.parentElement;
+    (box||doc).querySelectorAll('a,button,span,li').forEach(x=>{if(x.childElementCount)return;const v=txt(x);if(/^#\S{1,20}$/.test(v))k.push(v.slice(1));});
+    k=[...new Set(k)];
+    return t?{t,a,i,s,k,x:k.includes('19+')?1:0}:null;
+  };
+  let d=fromNext(document),gate=!!(d&&d.gate);
+  if(!d||d.gate){try{const h=await(await fetch('/books/'+id,{credentials:'include'})).text();const n=fromNext(new DOMParser().parseFromString(h,'text/html'));if(n&&n.gate)gate=true;else if(n)d=n;}catch(e){}}
+  if(!d||d.gate){const v=fromDom(document);d=v&&(v.k.length||v.a||!gate)?v:null;}
+  if(!d){alert(gate?'19세 작품이에요. 리디에 로그인하고 성인 인증을 한 뒤 다시 눌러주세요.':'리디 페이지를 읽지 못했어요.');return;}
+  d={u:'https://ridibooks.com/books/'+id,t:d.t,a:d.a,i:d.i,s:d.s,k:d.k,x:d.x};
+  const u=A+'#ridi='+encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(d)))));
+  if(!window.open(u,'_blank'))location.href=u;
+})();}
 function ridiBookmarkletCode(){
   const app=location.origin+location.pathname;
-  const src=`(async()=>{const A=${JSON.stringify(app)};const id=(location.pathname.match(/\\/books\\/(\\d+)/)||[])[1];if(!/(^|\\.)ridibooks\\.com$/.test(location.hostname)||!id){alert('리디 책 상세 페이지에서 눌러주세요.');return}let p;try{const h=await(await fetch('/books/'+id,{credentials:'include'})).text();p=JSON.parse(new DOMParser().parseFromString(h,'text/html').getElementById('__NEXT_DATA__').textContent).props.pageProps}catch(e){alert('리디 페이지를 읽지 못했어요.');return}if(p.kind==='adultGate'||p.adultBridge){alert('19세 작품이에요. 리디에 로그인하고 성인 인증을 한 뒤 다시 눌러주세요.');return}let g={},ad=false;try{const r=p.sectionProps.gridQuery.riGrid.grid;g=r.meta.gridPageMeta||{};ad=!!(r.meta.context||{}).isAdultOnly}catch(e){}if(!g.metaTitle){alert('책 정보를 찾지 못했어요.');return}const d={u:'https://ridibooks.com/books/'+id,t:g.metaTitle,a:g.author||'',i:g.image||'',s:g.description||'',k:g.keywords||[],x:ad?1:0};const u=A+'#ridi='+encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(d)))));if(!window.open(u,'_blank'))location.href=u})()`;
-  return 'javascript:'+encodeURIComponent(src);
+  return 'javascript:'+encodeURIComponent(`(${ridiGrab.toString()})(${JSON.stringify(app)})`);
 }
 function renderRidiBookmarklet(){
   const a=document.getElementById('ridiBookmarklet');if(a)a.href=ridiBookmarkletCode();
