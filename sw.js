@@ -1,5 +1,5 @@
-const CACHE='library-v19';
-const ASSETS=['./','./index.html','./css/style.css?v=19','./js/app.js?v=19','./js/library.js?v=19','./js/stats.js?v=19','./js/calendar.js?v=19','./js/ledger.js?v=19','./js/home.js?v=19','./js/excerpts.js?v=19','./manifest.json'];
+const CACHE='library-v20';
+const ASSETS=['./','./index.html','./css/style.css?v=20','./js/app.js?v=20','./js/library.js?v=20','./js/stats.js?v=20','./js/calendar.js?v=20','./js/ledger.js?v=20','./js/home.js?v=20','./js/excerpts.js?v=20','./manifest.json'];
 
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));
